@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SafeCampus - Admin</title>
+<link rel="stylesheet" href="styles.css" />
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getAuth,
+  signOut,
+  onAuthStateChanged,
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  query,
+  where,
+  getDocs,
+  doc,
+  updateDoc,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAsLk-YhQ8--wONkmhUQ7E_h-P3iiXH6ag",
+  authDomain: "safecampus-2df03.firebaseapp.com",
+  projectId: "safecampus-2df03",
+  storageBucket: "safecampus-2df03.firebasestorage.app",
+  messagingSenderId: "332193285008",
+  appId: "1:332193285008:web:9bcdaa8850638d7f8e6915"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+window.logout = async () => {
+  await signOut(auth);
+  window.location.href = "index.html";
+};
+
+const statusOptions = ["Pending", "Resolved"];
+
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    window.location.href = "index.html";
+  } else {
+    document.getElementById("user-email").textContent = user.email;
+    await loadCounts();
+    loadTab("complaints");
+  }
+});
+
+window.openTab = function (evt, tabName) {
+  const tabs = document.getElementsByClassName("tab-content");
+  const buttons = document.getElementsByClassName("tab-btn");
+
+  for (const tab of tabs) tab.classList.remove("active");
+  for (const btn of buttons) btn.classList.remove("active");
+
+  document.getElementById(tabName).classList.add("active");
+  evt.currentTarget.classList.add("active");
+
+  if (tabName === "complaintsTab") {
+    loadTab("complaints");
+  } else if (tabName === "suggestionsTab") {
+    loadTab("suggestions");
+  }
+};
+
+async function loadCounts() {
+  // Count pending complaints
+  const complaintsQuery = query(
+    collection(db, "complaints"),
+    where("status", "==", "Pending"),
+    where("type", "==", "complaint")
+  );
+  const complaintsSnapshot = await getDocs(complaintsQuery);
+  const complaintsCount = complaintsSnapshot.size;
+  const complaintsBadge = document.getElementById("complaints-badge");
+  if (complaintsCount > 0) {
+    complaintsBadge.textContent = complaintsCount;
+    complaintsBadge.style.display = "inline-block";
+  } else {
+    complaintsBadge.style.display = "none";
+  }
+
+  // Count pending suggestions - FIXED: Use "complaints" collection with type filter
+  const suggestionsQuery = query(
+    collection(db, "complaints"),
+    where("status", "==", "Pending"),
+    where("type", "==", "suggestion")
+  );
+  const suggestionsSnapshot = await getDocs(suggestionsQuery);
+  const suggestionsCount = suggestionsSnapshot.size;
+  const suggestionsBadge = document.getElementById("suggestions-badge");
+  if (suggestionsCount > 0) {
+    suggestionsBadge.textContent = suggestionsCount;
+    suggestionsBadge.style.display = "inline-block";
+  } else {
+    suggestionsBadge.style.display = "none";
+  }
+}
+
+async function loadTab(type) {
+  let containerId = type === "complaints" ? "complaints-container" : "suggestions-container";
+  const container = document.getElementById(containerId);
+  container.innerHTML = "<p>Loading " + type + "...</p>";
+
+  // FIXED: Map tab type to actual data type
+  const dataType = type === "complaints" ? "complaint" : "suggestion";
+
+  const q = query(
+    collection(db, "complaints"),
+    where("status", "!=", "Resolved"),
+    where("type", "==", dataType)
+  );
+
+  try {
+    const snapshot = await getDocs(q);
+    console.log("Loaded", snapshot.size, "documents for", type); // Debug log
+
+    if (snapshot.empty) {
+      container.innerHTML = `<p>No pending ${type}.</p>`;
+      return;
+    }
+
+    // Build table header
+    let tableHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Description</th>
+            <th>Status</th>
+            <th>Admin Reply</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
+
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data();
+      const id = docSnap.id;
+      const disabledReply = data.anonymous ? "disabled" : "";
+
+      tableHTML += `
+        <tr id="row-${id}">
+          <td>${data.title}</td>
+          <td>${data.description}</td>
+          <td>
+            <select id="status-${id}">
+              ${statusOptions
+                .map(
+                  (status) =>
+                    `<option value="${status}" ${
+                      status === data.status ? "selected" : ""
+                    }>${status}</option>`
+                )
+                .join("")}
+            </select>
+          </td>
+          <td>
+            <textarea id="reply-${id}" rows="3" placeholder="Write your reply here..." ${disabledReply}>${data.adminRemark || ""}</textarea>
+            ${
+              data.anonymous
+                ? `<small style="color:#a33;">Anonymous complaint: reply disabled</small>`
+                : ""
+            }
+          </td>
+          <td>
+            <button class="save-btn" onclick="saveReport('${id}', ${data.anonymous}, '${dataType}')">Save</button>
+          </td>
+        </tr>
+      `;
+    });
+
+    tableHTML += "</tbody></table>";
+
+    container.innerHTML = tableHTML;
+  } catch (err) {
+    console.error("Error loading", type, ":", err);
+    container.innerHTML = `<p style="color:red;">Error loading ${type}: ${err.message}</p>`;
+  }
+}
+
+window.saveReport = async (id, isAnonymous, dataType) => {
+  const statusSelect = document.getElementById(`status-${id}`);
+  const replyTextarea = document.getElementById(`reply-${id}`);
+
+  const newStatus = statusSelect.value;
+  const newReply = replyTextarea.value.trim();
+
+  if (!isAnonymous && !newReply) {
+    alert("Please write a reply before saving.");
+    return;
+  }
+
+  try {
+    const reportRef = doc(db, "complaints", id);
+    await updateDoc(reportRef, {
+      adminRemark: isAnonymous ? "" : newReply,
+      status: newStatus,
+      updatedAt: serverTimestamp(),
+    });
+
+    alert("Report updated successfully.");
+
+    // Update badges counts again to keep UI accurate
+    await loadCounts();
+
+    if (newStatus === "Resolved") {
+      // Remove row from table
+      const row = document.getElementById(`row-${id}`);
+      if (row) row.remove();
+
+      // Check if table empty, show no pending message
+      const container = document.getElementById(id === "complaints" ? 'complaints-container' : 'suggestions-container');
+      const tbody = container.querySelector("tbody");
+      if (!tbody || tbody.children.length === 0) {
+        container.innerHTML = `<p>No pending ${dataType === "complaint" ? "complaints" : "suggestions"}.</p>`;
+      }
+    }
+  } catch (err) {
+    console.error("Error updating report:", err);
+    alert("Error updating report: " + err.message);
+  }
+};
+</script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🛡️ Admin Dashboard</h1>
+    </header>
+    <div class="content">
+      <p style="padding:20px;">Logged in as: <span id="user-email"></span></p>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="openTab(event, 'complaintsTab')">
+          Complaints <span id="complaints-badge" class="badge"></span>
+        </button>
+        <button class="tab-btn" onclick="openTab(event, 'suggestionsTab')">
+          Suggestions <span id="suggestions-badge" class="badge"></span>
+        </button>
+      </div>
+
+      <div id="complaintsTab" class="tab-content active">
+        <div class="table-container">
+        <div id="complaints-container">
+          <!-- Complaints table will load here -->
+        </div>
+        </div>
+      </div>
+
+      <div id="suggestionsTab" class="tab-content">
+        <div class="table-container">
+        <div id="suggestions-container">
+          <!-- Suggestions table will load here -->
+        </div>
+        </div>
+      </div>
+
+      <button class="btn btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</body>
+</html>

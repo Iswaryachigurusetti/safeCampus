@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafeCampus - Login</title>
+<link rel="stylesheet" href="styles.css">
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAsLk-YhQ8--wONkmhUQ7E_h-P3iiXH6ag",
+  authDomain: "safecampus-2df03.firebaseapp.com",
+  projectId: "safecampus-2df03",
+  storageBucket: "safecampus-2df03.firebasestorage.app",
+  messagingSenderId: "332193285008",
+  appId: "1:332193285008:web:9bcdaa8850638d7f8e6915"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+
+// Role toggle
+let selectedRole = 'student';
+window.setRole = (role) => {
+    selectedRole = role;
+
+    document.getElementById('student-btn').classList.toggle('active', role === 'student');
+    document.getElementById('admin-btn').classList.toggle('active', role === 'admin');
+
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('password');
+    const showRegisterBtn = document.getElementById('show-register-btn');
+    const registerForm = document.getElementById('register-form');
+
+    if(role === 'student') {
+        emailInput.placeholder = "23481A0541@gecgudlavallerumic.in";
+        passwordInput.placeholder = "••••••";
+        showRegisterBtn.style.display = "inline-block";
+    } else if(role === 'admin') {
+        emailInput.placeholder = "admin@gmail.com";
+        passwordInput.placeholder = "......";
+        showRegisterBtn.style.display = "none";
+        registerForm.style.display = "none";
+    }
+};
+
+// Student registration
+window.register = async () => {
+    const email = document.getElementById('Mail-register').value.trim();
+    const pass = document.getElementById('password-register').value.trim();
+    const errorMsg = document.getElementById('error-msg-register');
+
+    if(!email || !pass) {
+        errorMsg.textContent = "Please enter email and password";
+        return;
+    }
+
+    if(!email.endsWith("@gecgudlavallerumic.in")) {
+        errorMsg.textContent = "Only college email IDs allowed";
+        return;
+    }
+
+    try {
+        await createUserWithEmailAndPassword(auth, email, pass);
+        errorMsg.style.color = "green";
+        errorMsg.textContent = "Registration successful! You can now login.";
+        // Optionally, hide registration form
+        document.getElementById('register-form').style.display = "none";
+    } catch(err) {
+        errorMsg.style.color = "red";
+        errorMsg.textContent = "Error: " + err.message;
+    }
+};
+
+// Student/Admin login
+window.login = async () => {
+    const email = document.getElementById('email').value.trim();
+    const pass = document.getElementById('password').value.trim();
+    const errorMsg = document.getElementById('error-msg');
+
+    if(!email || !pass) {
+        errorMsg.textContent = "Please enter email and password";
+        return;
+    }
+
+    try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        errorMsg.style.color = "green";
+        errorMsg.textContent = "Login successful!";
+        if(selectedRole === 'admin') {
+            window.location.href = 'admin.html';
+        } else {
+            window.location.href = 'student.html';
+        }
+    } catch(err) {
+        errorMsg.style.color = "red";
+        errorMsg.textContent = "Error: " + err.message;
+    }
+};
+
+// Show register form
+document.addEventListener("DOMContentLoaded", () => {
+    const showRegisterBtn = document.getElementById("show-register-btn");
+    const registerForm = document.getElementById("register-form");
+
+    showRegisterBtn.addEventListener("click", (event) => {
+        event.preventDefault();
+        registerForm.style.display = "block";
+        registerForm.scrollIntoView({ behavior: "smooth" });
+    });
+});
+</script>
+</head>
+<body>
+<div class="container">
+    <header><h1>🛡️ SafeCampus</h1></header>
+
+    <div class="content" id="login-section">
+        <div class="role-switch">
+            <button id="student-btn" class="role-btn active" onclick="setRole('student')">Student</button>
+            <button id="admin-btn" class="role-btn" onclick="setRole('admin')">Admin</button>
+        </div>
+
+        <div class="input-group">
+            <label>Email Address</label>
+            <input type="email" id="email" placeholder="23481A0541@gecgudlavallerumic.in">
+        </div>
+        <div class="input-group">
+            <label>Password</label>
+            <input type="password" id="password" placeholder="••••••">
+        </div>
+
+        <p id="error-msg"></p>
+        <button class="btn btn-login" onclick="login()">Login Securely</button>
+        <button id="show-register-btn" type="button" class="btn btn-register">Register</button>
+
+        <!-- Registration Form -->
+        <div id="register-form" style="display:none; margin-top:20px;">
+            <div class="input-group">
+                <label>Email Address</label>
+                <input type="email" id="Mail-register" placeholder="23481A0541@gecgudlavallerumic.in">
+            </div>
+            <div class="input-group">
+                <label>Password</label>
+                <input type="password" id="password-register" placeholder="••••••">
+            </div>
+            <p id="error-msg-register"></p>
+            <button class="btn btn-login" onclick="register()">Submit</button>
+        </div>
+    </div>
+</div>
+</body>
+</html>

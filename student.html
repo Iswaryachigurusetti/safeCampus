@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafeCampus - Student</title>
+<link rel="stylesheet" href="styles.css">
+
+<script type="module">
+  // 1. IMPORTS MUST BE AT THE TOP
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+  import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+  import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+  // 2. FIREBASE CONFIGURATION
+  const firebaseConfig = {
+    apiKey: "AIzaSyAsLk-YhQ8--wONkmhUQ7E_h-P3iiXH6ag",
+    authDomain: "safecampus-2df03.firebaseapp.com",
+    projectId: "safecampus-2df03",
+    storageBucket: "safecampus-2df03.firebasestorage.app",
+    messagingSenderId: "332193285008",
+    appId: "1:332193285008:web:9bcdaa8850638d7f8e6915"
+  };
+
+  // 3. INITIALIZE FIREBASE
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app); // Initialize Firestore
+
+  // 4. AUTHENTICATION LOGIC
+  window.logout = async () => {
+      try {
+          await signOut(auth);
+          window.location.href = 'index.html';
+      } catch (error) {
+          console.error("Logout error:", error);
+      }
+  };
+
+  onAuthStateChanged(auth, (user) => {
+      if(!user) {
+          window.location.href = 'index.html';
+      } else {
+          document.getElementById('user-email').textContent = user.email;
+      }
+  });
+
+  // 5. TAB SWITCHING LOGIC
+  window.openTab = function(evt, tabName) {
+      const contents = document.getElementsByClassName("tab-content");
+      const buttons = document.getElementsByClassName("tab-btn");
+
+      for (let content of contents) {
+          content.classList.remove("active");
+      }
+
+      for (let btn of buttons) {
+          btn.classList.remove("active");
+      }
+
+      document.getElementById(tabName).classList.add("active");
+      evt.currentTarget.classList.add("active");
+  };
+
+  // 6. SUBMIT COMPLAINT FUNCTION
+  window.submitComplaint = async function() {
+      const user = auth.currentUser;
+      const titleInput = document.getElementById("complaint-title");
+      const descInput = document.getElementById("complaint-desc");
+      const anonymousCheck = document.getElementById("anonymousCheck");
+      const submitBtn = document.querySelector("#complaintTab .btn-blue");
+
+      const title = titleInput.value.trim();
+      const desc = descInput.value.trim();
+      const isAnonymous = anonymousCheck.checked;
+
+      if (!title || !desc) {
+          alert("Please fill all fields");
+          return;
+      }
+
+      // UI Feedback: Disable button and show loading
+      const originalText = submitBtn.innerText;
+      submitBtn.disabled = true;
+      submitBtn.innerText = "Sending...";
+
+      try {
+          await addDoc(collection(db, "complaints"), {
+              title: title,
+              description: desc,
+              type: "complaint",
+              studentId: isAnonymous ? null : user.uid,
+              anonymous: isAnonymous,
+              status: "Pending",
+              createdAt: serverTimestamp()
+          });
+
+          alert("✅ Complaint submitted successfully!");
+          
+          // Reset Form
+          titleInput.value = "";
+          descInput.value = "";
+          anonymousCheck.checked = false;
+
+      } catch (error) {
+          console.error("Error adding document: ", error);
+          alert("❌ Error submitting complaint. Check console for details.");
+      } finally {
+          // Restore Button
+          submitBtn.disabled = false;
+          submitBtn.innerText = originalText;
+      }
+  };
+
+  // 7. SUBMIT SUGGESTION FUNCTION
+  window.submitSuggestion = async function() {
+      const user = auth.currentUser;
+      const titleInput = document.getElementById("suggestion-title");
+      const descInput = document.getElementById("suggestion-desc");
+      const submitBtn = document.querySelector("#suggestionTab .btn-blue");
+
+      const title = titleInput.value.trim();
+      const desc = descInput.value.trim();
+
+      if (!title || !desc) {
+          alert("Please fill all fields");
+          return;
+      }
+
+      // UI Feedback
+      const originalText = submitBtn.innerText;
+      submitBtn.disabled = true;
+      submitBtn.innerText = "Sending...";
+
+      try {
+          await addDoc(collection(db, "complaints"), {
+              title: title,
+              description: desc,
+              type: "suggestion",
+              studentId: user.uid,
+              anonymous: false,
+              status: "Pending",
+              createdAt: serverTimestamp()
+          });
+
+          alert("✅ Suggestion submitted successfully!");
+          
+          // Reset Form
+          titleInput.value = "";
+          descInput.value = "";
+
+      } catch (error) {
+          console.error("Error adding suggestion: ", error);
+          alert("❌ Error submitting suggestion.");
+      } finally {
+          submitBtn.disabled = false;
+          submitBtn.innerText = originalText;
+      }
+  };
+</script>
+</head>
+<body>
+<div class="container">
+    <header><h1>🎓 Student Portal</h1></header>
+    <div class="content">
+        <p style="padding:20px;">Logged in as: <span id="user-email"></span></p>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn active" onclick="openTab(event, 'complaintTab')">Complaint</button>
+            <button class="tab-btn" onclick="openTab(event, 'suggestionTab')">Suggestion</button>
+        </div>
+
+        <!-- Complaint Tab -->
+        <div id="complaintTab" class="tab-content active">
+            <div class="card">
+                <h3>Report a Complaint</h3>
+
+                <input type="text" id="complaint-title" placeholder="Complaint Title" class="input-field">
+                <textarea id="complaint-desc" placeholder="Describe your issue..." class="input-field"></textarea>
+
+                <label for="anonymousCheck" class="anonymous-row">
+                    <input type="checkbox" id="anonymousCheck" />
+                    <span>Submit Anonymously</span>
+                </label>
+
+                <button class="btn btn-blue" onclick="submitComplaint()">Submit Complaint</button>
+            </div>
+        </div>
+
+        <!-- Suggestion Tab -->
+        <div id="suggestionTab" class="tab-content">
+            <div class="card">
+                <h3>Give a Suggestion</h3>
+
+                <input type="text" id="suggestion-title" placeholder="Suggestion Title" class="input-field">
+                <textarea id="suggestion-desc" placeholder="Write your suggestion..." class="input-field"></textarea>
+
+                <button class="btn btn-blue" onclick="submitSuggestion()">Submit Suggestion</button>
+            </div>
+        </div>
+
+        <button class="btn btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+</div>
+</body>
+</html>
